@@ -192,11 +192,17 @@ OIDC_POLICIES_YAML+="    subject: \"${GCE_SUBJECT}\""$'\n'
 OIDC_POLICIES_YAML+="    requireRepoURLs: false"$'\n'
 OIDC_POLICIES_YAML+="    capabilities:"$'\n'
 OIDC_POLICIES_YAML+="      - github.repo.read"$'\n'
+OIDC_POLICIES_YAML+="      - google-analytics.read"$'\n'
+OIDC_POLICIES_YAML+="      - vercel.diagnostics"$'\n'
+OIDC_POLICIES_YAML+="      - vercel.analytics.read"$'\n'
+OIDC_POLICIES_YAML+="      - vercel.radgnarrack.read"$'\n'
+OIDC_POLICIES_YAML+="      - sanity.rehearsal.write"$'\n'
 OIDC_POLICIES_YAML+="      - aws.s3.bucket.write"
 # No trailing newline trim — last line has no trailing \n by construction.
 # Cursor subjects intentionally omit aws.s3.bucket.write (Experiment 007 Phase 3).
-# GCE subjects intentionally omit vercel.* and sanity.rehearsal.write.
-# vercel.analytics.read shares the vercel.diagnostics subject allowlist (not GCE).
+# GCE subject-secret-wif uses a distinct Google OIDC WIF pool and GCE-subject
+# secret ids (hash of Google `sub`), not Cursor `user:` subjects.
+# vercel.analytics.read shares the vercel.diagnostics subject allowlist.
 
 OUT_DIR="${ROOT}/config/.generated"
 mkdir -p "${OUT_DIR}"
@@ -215,6 +221,8 @@ render_template() {
   content="${content//\$\{PROJECT_NUMBER\}/${PROJECT_NUMBER}}"
   content="${content//\$\{CURSOR_WIF_POOL_ID\}/${CURSOR_WIF_POOL_ID}}"
   content="${content//\$\{CURSOR_WIF_PROVIDER_ID\}/${CURSOR_WIF_PROVIDER_ID}}"
+  content="${content//\$\{GCE_WIF_POOL_ID\}/${GCE_WIF_POOL_ID}}"
+  content="${content//\$\{GCE_WIF_PROVIDER_ID\}/${GCE_WIF_PROVIDER_ID}}"
   content="${content//\$\{VERCEL_SUBJECT_SECRET_PREFIX\}/${VERCEL_SUBJECT_SECRET_PREFIX}}"
   content="${content//\$\{SANITY_SUBJECT_SECRET_PREFIX\}/${SANITY_SUBJECT_SECRET_PREFIX}}"
   content="${content//\$\{RADGNARRACK_VERCEL_SUBJECT_SECRET_PREFIX\}/${RADGNARRACK_VERCEL_SUBJECT_SECRET_PREFIX}}"

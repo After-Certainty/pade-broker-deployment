@@ -223,7 +223,7 @@ assert_cursor_capabilities() {
   fi
 }
 
-assert_gce_least_privilege() {
+assert_gce_capabilities() {
   local block
   block="$(rule_block_for google "${FIXTURE_GCE_SUBJECT}")"
   [[ -n "${block}" ]] || {
@@ -234,37 +234,24 @@ assert_gce_least_privilege() {
     echo "FAIL: GCE rule missing issuer: google" >&2
     exit 1
   }
-  echo "${block}" | grep -Fq "github.repo.read" || {
-    echo "FAIL: GCE rule missing github.repo.read" >&2
-    exit 1
-  }
-  echo "${block}" | grep -Fq "aws.s3.bucket.write" || {
-    echo "FAIL: GCE rule missing aws.s3.bucket.write" >&2
-    exit 1
-  }
-  if echo "${block}" | grep -Fq "google-analytics.read"; then
-    echo "FAIL: GCE rule must not include google-analytics.read" >&2
-    exit 1
-  fi
-  if echo "${block}" | grep -Fq "vercel.diagnostics"; then
-    echo "FAIL: GCE rule must not include vercel.diagnostics" >&2
-    exit 1
-  fi
-  if echo "${block}" | grep -Fq "vercel.analytics.read"; then
-    echo "FAIL: GCE rule must not include vercel.analytics.read" >&2
-    exit 1
-  fi
-  if echo "${block}" | grep -Fq "vercel.radgnarrack.read"; then
-    echo "FAIL: GCE rule must not include vercel.radgnarrack.read" >&2
-    exit 1
-  fi
-  if echo "${block}" | grep -Fq "sanity.rehearsal.write"; then
-    echo "FAIL: GCE rule must not include sanity.rehearsal.write" >&2
-    exit 1
-  fi
+  local cap
+  for cap in \
+    github.repo.read \
+    google-analytics.read \
+    vercel.diagnostics \
+    vercel.analytics.read \
+    vercel.radgnarrack.read \
+    sanity.rehearsal.write \
+    aws.s3.bucket.write
+  do
+    echo "${block}" | grep -Fq "${cap}" || {
+      echo "FAIL: GCE rule missing ${cap}" >&2
+      exit 1
+    }
+  done
   local cap_count
   cap_count="$(echo "${block}" | grep -cE '^      - ' || true)"
-  assert_eq "${cap_count}" "2" "GCE rule must have exactly two capabilities (github + aws.s3)"
+  assert_eq "${cap_count}" "7" "GCE rule must have seven capabilities (github + GA + vercel + sanity + aws.s3)"
 }
 
 assert_aws_s3_bindings() {
@@ -315,6 +302,14 @@ assert_sanity_bindings() {
   }
   grep -Fq 'fulfillment: subject-secret-wif' "${bindings}" || {
     echo "FAIL: bindings missing subject-secret-wif" >&2
+    exit 1
+  }
+  grep -Fq 'gcePoolId: "pade-broker-gce"' "${bindings}" || {
+    echo "FAIL: bindings missing gcePoolId" >&2
+    exit 1
+  }
+  grep -Fq 'gceProviderId: "google"' "${bindings}" || {
+    echo "FAIL: bindings missing gceProviderId" >&2
     exit 1
   }
   grep -Fq 'tokenEnv: SANITY_API_TOKEN' "${bindings}" || {
@@ -451,7 +446,7 @@ policy_contains_subject "${FIXTURE_GCE_SUBJECT}" || {
   exit 1
 }
 assert_cursor_capabilities "user:singular"
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_multi_issuer_shape
 assert_aws_s3_bindings
 assert_sanity_bindings
@@ -474,7 +469,7 @@ policy_contains_subject "user:beta" || {
 }
 assert_cursor_capabilities "user:alpha"
 assert_cursor_capabilities "user:beta"
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_multi_issuer_shape
 assert_sanity_bindings
 
@@ -556,14 +551,14 @@ grep -Fq 'AWS_S3_ROLE_ARN' "${TMP}/case-e2.out" || {
   exit 1
 }
 
-echo "==> case F: GCE subject appears exactly once with least privilege"
+echo "==> case F: GCE subject appears exactly once with the GCE capability set"
 rm -f "${WORK}/.env"
 rm -f "$(policy_path)"
 run_writer_and_render CURSOR_OIDC_SUBJECT=user:singular
 gce_subject_count="$(grep -cF "    subject: \"${FIXTURE_GCE_SUBJECT}\"" "$(policy_path)" || true)"
 assert_eq "${gce_subject_count}" "1" "GCE subject must appear exactly once"
 assert_eq "$(count_google_rules)" "1" "exactly one google issuer rule"
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_multi_issuer_shape
 
 echo "==> case G: empty Sanity allowlist grants no Sanity capability"
@@ -572,10 +567,20 @@ rm -f "$(policy_path)"
 run_writer_and_render CURSOR_OIDC_SUBJECTS=user:alpha,user:beta
 assert_cursor_capabilities "user:alpha" no
 assert_cursor_capabilities "user:beta" no
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_sanity_bindings
-if grep -Fq "sanity.rehearsal.write" "$(policy_path)"; then
-  echo "FAIL: empty Sanity allowlist must not put sanity.rehearsal.write in policy" >&2
+# Cursor subjects without a Sanity allowlist entry must not receive Sanity.
+# The GCE rule grants sanity.rehearsal.write independently of that allowlist.
+for subject in user:alpha user:beta; do
+  block="$(rule_block_for cursor "${subject}")"
+  if echo "${block}" | grep -Fq "sanity.rehearsal.write"; then
+    echo "FAIL: empty Sanity allowlist must not put sanity.rehearsal.write on Cursor subject ${subject}" >&2
+    exit 1
+  fi
+done
+gce_block="$(rule_block_for google "${FIXTURE_GCE_SUBJECT}")"
+if ! echo "${gce_block}" | grep -Fq "sanity.rehearsal.write"; then
+  echo "FAIL: GCE rule must include sanity.rehearsal.write even when Cursor Sanity allowlist is empty" >&2
   exit 1
 fi
 
@@ -587,7 +592,7 @@ run_writer_and_render \
   SANITY_CURSOR_OIDC_SUBJECTS=user:alpha
 assert_cursor_capabilities "user:alpha" yes
 assert_cursor_capabilities "user:beta" no
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_sanity_bindings
 grep -Fq "SANITY_CURSOR_OIDC_SUBJECTS=user:alpha" "${WORK}/.env" || {
   echo "FAIL: production env writer must pass through SANITY_CURSOR_OIDC_SUBJECTS" >&2
@@ -621,10 +626,20 @@ rm -f "$(policy_path)"
 run_writer_and_render CURSOR_OIDC_SUBJECTS=user:alpha,user:beta
 assert_cursor_capabilities "user:alpha" no no
 assert_cursor_capabilities "user:beta" no no
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_vercel_secret_prefix_isolation
-if grep -Fq "vercel.radgnarrack.read" "$(policy_path)"; then
-  echo "FAIL: empty RadGnaRack allowlist must not put vercel.radgnarrack.read in policy" >&2
+# Cursor subjects without a RadGnaRack allowlist entry must not receive that capability.
+# The GCE rule grants vercel.radgnarrack.read independently of that allowlist.
+for subject in user:alpha user:beta; do
+  block="$(rule_block_for cursor "${subject}")"
+  if echo "${block}" | grep -Fq "vercel.radgnarrack.read"; then
+    echo "FAIL: empty RadGnaRack allowlist must not put vercel.radgnarrack.read on Cursor subject ${subject}" >&2
+    exit 1
+  fi
+done
+gce_block="$(rule_block_for google "${FIXTURE_GCE_SUBJECT}")"
+if ! echo "${gce_block}" | grep -Fq "vercel.radgnarrack.read"; then
+  echo "FAIL: GCE rule must include vercel.radgnarrack.read even when Cursor RadGnaRack allowlist is empty" >&2
   exit 1
 fi
 
@@ -636,7 +651,7 @@ run_writer_and_render \
   RADGNARRACK_VERCEL_CURSOR_OIDC_SUBJECTS=user:alpha
 assert_cursor_capabilities "user:alpha" no yes
 assert_cursor_capabilities "user:beta" no no
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_vercel_secret_prefix_isolation
 grep -Fq "RADGNARRACK_VERCEL_CURSOR_OIDC_SUBJECTS=user:alpha" "${WORK}/.env" || {
   echo "FAIL: production env writer must pass through RADGNARRACK_VERCEL_CURSOR_OIDC_SUBJECTS" >&2
@@ -673,7 +688,7 @@ run_writer_and_render \
   RADGNARRACK_VERCEL_CURSOR_OIDC_SUBJECTS=user:alpha
 assert_cursor_capabilities "user:alpha" yes yes
 assert_cursor_capabilities "user:beta" no no
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_sanity_bindings
 assert_vercel_secret_prefix_isolation
 
@@ -692,7 +707,7 @@ if ! grep -Fq "vercel.analytics.read" "$(policy_path)"; then
   echo "FAIL: authorized Cursor subjects must receive vercel.analytics.read" >&2
   exit 1
 fi
-assert_gce_least_privilege
+assert_gce_capabilities
 assert_vercel_secret_prefix_isolation
 
 echo "OK: subject config contract tests passed"

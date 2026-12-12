@@ -147,6 +147,93 @@ func TestResolveSubjectSecretWIFHappyPath(t *testing.T) {
 	}
 }
 
+func TestResolveGCESubjectSecretWIFUsesGCEPool(t *testing.T) {
+	const wantToken = "gce-bound-vercel-token-for-tests-only"
+	const gceSubject = "107036597357679046851"
+	var gotAudience string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/sts/token" && r.Method == http.MethodPost:
+			_ = r.ParseForm()
+			gotAudience = r.Form.Get("audience")
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"access_token": "fake-sts-access-token",
+				"token_type":   "Bearer",
+			})
+		case strings.HasPrefix(r.URL.Path, "/sm/") && r.Method == http.MethodGet:
+			wantSecret := secretIDForSubject("vercel-token-sub", gceSubject)
+			if !strings.Contains(r.URL.Path, wantSecret) {
+				t.Errorf("secret path=%q want %q", r.URL.Path, wantSecret)
+			}
+			payload := base64.StdEncoding.EncodeToString([]byte(wantToken))
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"payload": map[string]string{"data": payload},
+			})
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	origClient := httpClient
+	origSTS := stsTokenURL
+	origSM := secretManagerAccessFmt
+	httpClient = server.Client()
+	stsTokenURL = server.URL + "/sts/token"
+	secretManagerAccessFmt = server.URL + "/sm/projects/%s/secrets/%s/versions/latest:access"
+	defer func() {
+		httpClient = origClient
+		stsTokenURL = origSTS
+		secretManagerAccessFmt = origSM
+	}()
+
+	idToken := fakeJWT(t, map[string]string{"sub": gceSubject})
+	cfg := providerConfig{
+		Fulfillment:    fulfillmentSubjectSecretWIF,
+		TokenEnv:       "VERCEL_TOKEN",
+		ProjectNumber:  "123456789012",
+		PoolID:         "pade-broker-cursor",
+		ProviderID:     "cursor",
+		GCEPoolID:      "pade-broker-gce",
+		GCEProviderID:  "google",
+		SecretIDPrefix: "vercel-token-sub",
+	}
+	token, err := resolveSubjectSecretWIF(cfg, &identity{
+		Issuer:      "https://accounts.google.com",
+		IssuerAlias: "google",
+		Subject:     gceSubject,
+		IDToken:     idToken,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != wantToken {
+		t.Fatalf("token=%q", token)
+	}
+	if !strings.Contains(gotAudience, "/workloadIdentityPools/pade-broker-gce/providers/google") {
+		t.Fatalf("STS audience used Cursor pool: %q", gotAudience)
+	}
+}
+
+func TestResolveGCEMissingPoolFailsClosed(t *testing.T) {
+	idToken := fakeJWT(t, map[string]string{"sub": "107036597357679046851"})
+	cfg := providerConfig{
+		Fulfillment:    fulfillmentSubjectSecretWIF,
+		ProjectNumber:  "1",
+		PoolID:         "pade-broker-cursor",
+		ProviderID:     "cursor",
+		SecretIDPrefix: "vercel-token-sub",
+	}
+	_, err := resolveSubjectSecretWIF(cfg, &identity{
+		IssuerAlias: "google",
+		IDToken:     idToken,
+	})
+	if err == nil || !strings.Contains(err.Error(), "gcePoolId") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
 func TestResolveWIFSubjectMismatch(t *testing.T) {
 	idToken := fakeJWT(t, map[string]string{"sub": "user:alice"})
 	cfg := providerConfig{

@@ -7,9 +7,13 @@
 # Point endpoint + audience at your Cloud Run broker URL (same audience as Cursor).
 # The VM must NOT hold App keys, AWS access keys, or other durable credentials.
 #
-# GCE capabilities: github.repo.read + aws.s3.bucket.write (Experiment 007 Phase 3).
-# Do not assume vercel.diagnostics or google-analytics.read work for GCE identity
-# (Vercel fulfillment is Cursor→GCP WIF).
+# GCE capabilities: github.repo.read, google-analytics.read, vercel.diagnostics,
+# vercel.analytics.read, vercel.radgnarrack.read, sanity.rehearsal.write, and
+# aws.s3.bucket.write.
+#
+# Vercel / Sanity Material for GCE uses Google OIDC → GCE WIF
+# (make bootstrap-gce-wif) and secrets keyed by the numeric Google `sub`.
+# Those secrets are distinct from Cursor `user:` subject secrets.
 #
 # aws.s3.bucket.write is fulfilled by the broker using Cloud Run runtime identity
 # → AWS STS (not the caller's GCE token). See docs/experiment-007-phase-3.md.
@@ -19,6 +23,41 @@ version: "0.1"
 
 capabilities:
   github.repo.read:
+    provider: broker
+    broker:
+      endpoint: https://YOUR-BROKER-URL
+      audience: https://YOUR-BROKER-URL
+      identity: gce
+
+  google-analytics.read:
+    provider: broker
+    broker:
+      endpoint: https://YOUR-BROKER-URL
+      audience: https://YOUR-BROKER-URL
+      identity: gce
+
+  vercel.diagnostics:
+    provider: broker
+    broker:
+      endpoint: https://YOUR-BROKER-URL
+      audience: https://YOUR-BROKER-URL
+      identity: gce
+
+  vercel.analytics.read:
+    provider: broker
+    broker:
+      endpoint: https://YOUR-BROKER-URL
+      audience: https://YOUR-BROKER-URL
+      identity: gce
+
+  vercel.radgnarrack.read:
+    provider: broker
+    broker:
+      endpoint: https://YOUR-BROKER-URL
+      audience: https://YOUR-BROKER-URL
+      identity: gce
+
+  sanity.rehearsal.write:
     provider: broker
     broker:
       endpoint: https://YOUR-BROKER-URL

@@ -143,3 +143,50 @@ cursor_federated_principal_member() {
   printf 'principal://iam.googleapis.com/projects/%s/locations/global/workloadIdentityPools/%s/subject/%s' \
     "${PROJECT_NUMBER}" "${pool_id}" "${subject}"
 }
+
+# IAM member for a GCE Google OIDC federated subject.
+gce_federated_principal_member() {
+  local subject="$1"
+  local pool_id="${GCE_WIF_POOL_ID:-pade-broker-gce}"
+  printf 'principal://iam.googleapis.com/projects/%s/locations/global/workloadIdentityPools/%s/subject/%s' \
+    "${PROJECT_NUMBER}" "${pool_id}" "${subject}"
+}
+
+# Cursor subjects are `user:…`. GCE Google OIDC subjects are numeric SA unique ids.
+subject_wif_kind() {
+  local subject="$1"
+  if [[ "${subject}" == user:* ]]; then
+    printf 'cursor'
+    return 0
+  fi
+  if [[ "${subject}" =~ ^[0-9]+$ ]]; then
+    printf 'gce'
+    return 0
+  fi
+  echo "error: SUBJECT must be a Cursor subject (user:…) or numeric GCE subject" >&2
+  return 1
+}
+
+subject_federated_principal_member() {
+  local subject="$1"
+  local kind
+  kind="$(subject_wif_kind "${subject}")" || return 1
+  case "${kind}" in
+    cursor) cursor_federated_principal_member "${subject}" ;;
+    gce) gce_federated_principal_member "${subject}" ;;
+    *)
+      echo "error: unsupported subject WIF kind ${kind}" >&2
+      return 1
+      ;;
+  esac
+}
+
+subject_wif_bootstrap_hint() {
+  local subject="$1"
+  local kind
+  kind="$(subject_wif_kind "${subject}")" || return 1
+  case "${kind}" in
+    cursor) printf 'make bootstrap-cursor-wif (pool=%s)' "${CURSOR_WIF_POOL_ID:-pade-broker-cursor}" ;;
+    gce) printf 'make bootstrap-gce-wif (pool=%s)' "${GCE_WIF_POOL_ID:-pade-broker-gce}" ;;
+  esac
+}

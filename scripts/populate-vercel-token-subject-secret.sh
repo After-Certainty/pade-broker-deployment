@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # Populate or rotate a subject-bound Vercel access token in Secret Manager
-# (Milestone M). Grants secretAccessor to the Cursor WIF federated principal
-# for that subject — NOT to the Cloud Run runtime service account.
+# (Milestone M / GCE WIF). Grants secretAccessor to the Cursor or GCE WIF
+# federated principal for that subject — NOT to the Cloud Run runtime service
+# account.
+#
+# SUBJECT is a Cursor OIDC subject (`user:…`) or a numeric GCE Google `sub`.
+# GCE secrets are keyed by the Google subject hash, not the Cursor subject.
 #
 # Usage:
 #   SUBJECT='user:…' VERCEL_TOKEN='…' make secret-vercel-token-subject
+#   SUBJECT='1070…' VERCEL_TOKEN='…' make secret-vercel-token-subject
 #
 # Prefer history-safe capture:
 #   read -rsp "Vercel token: " VERCEL_TOKEN; echo; export VERCEL_TOKEN
@@ -23,14 +28,15 @@ require_project
 load_versions
 
 if [[ -z "${SUBJECT:-}" ]]; then
-  echo "error: set SUBJECT to the Cursor OIDC subject (JWT sub)" >&2
+  echo "error: set SUBJECT to the Cursor OIDC subject or numeric GCE subject (JWT sub)" >&2
   echo "  SUBJECT='user:…' VERCEL_TOKEN='…' make secret-vercel-token-subject" >&2
+  echo "  SUBJECT='1070…' VERCEL_TOKEN='…' make secret-vercel-token-subject" >&2
   exit 1
 fi
 
-POOL_ID="${CURSOR_WIF_POOL_ID:-pade-broker-cursor}"
 SECRET_NAME="$(vercel_subject_secret_id "${SUBJECT}")"
-MEMBER="$(cursor_federated_principal_member "${SUBJECT}")"
+MEMBER="$(subject_federated_principal_member "${SUBJECT}")"
+WIF_HINT="$(subject_wif_bootstrap_hint "${SUBJECT}")"
 
 if [[ -n "${VERCEL_TOKEN:-}" ]]; then
   DATA="${VERCEL_TOKEN}"
@@ -78,6 +84,6 @@ gcloud secrets add-iam-policy-binding "${SECRET_NAME}" \
   --role="roles/secretmanager.secretAccessor" \
   --quiet >/dev/null
 
-echo "Granted roles/secretmanager.secretAccessor on ${SECRET_NAME} to Cursor WIF principal"
+echo "Granted roles/secretmanager.secretAccessor on ${SECRET_NAME} to WIF principal"
 echo "Note: runtime SA is intentionally NOT granted accessor on this secret (Milestone M)."
-echo "Ensure make bootstrap-cursor-wif has been run (pool=${POOL_ID})."
+echo "Ensure ${WIF_HINT} has been run."
