@@ -6,11 +6,14 @@
 # Do NOT use this script to rotate the existing vercel.diagnostics credential.
 # Do NOT pass VERCEL_TOKEN here — use RADGNARRACK_VERCEL_TOKEN (or stdin).
 #
-# Grants secretAccessor to the Cursor WIF federated principal for that subject
-# — NOT to the Cloud Run runtime service account.
+# Grants secretAccessor to the Cursor or GCE WIF federated principal for that
+# subject — NOT to the Cloud Run runtime service account.
+#
+# SUBJECT is a Cursor OIDC subject (`user:…`) or a numeric GCE Google `sub`.
 #
 # Usage:
 #   SUBJECT='user:…' RADGNARRACK_VERCEL_TOKEN='…' make secret-radgnarrack-vercel-token-subject
+#   SUBJECT='1070…' RADGNARRACK_VERCEL_TOKEN='…' make secret-radgnarrack-vercel-token-subject
 #
 # Prefer history-safe capture:
 #   read -rsp "RadGnaRack Vercel token: " RADGNARRACK_VERCEL_TOKEN; echo
@@ -30,8 +33,9 @@ require_project
 load_versions
 
 if [[ -z "${SUBJECT:-}" ]]; then
-  echo "error: set SUBJECT to the Cursor OIDC subject (JWT sub)" >&2
+  echo "error: set SUBJECT to the Cursor OIDC subject or numeric GCE subject (JWT sub)" >&2
   echo "  SUBJECT='user:…' RADGNARRACK_VERCEL_TOKEN='…' make secret-radgnarrack-vercel-token-subject" >&2
+  echo "  SUBJECT='1070…' RADGNARRACK_VERCEL_TOKEN='…' make secret-radgnarrack-vercel-token-subject" >&2
   exit 1
 fi
 
@@ -45,7 +49,6 @@ if [[ -n "${VERCEL_TOKEN:-}" && -z "${RADGNARRACK_VERCEL_TOKEN:-}" && -t 0 ]]; t
   exit 1
 fi
 
-POOL_ID="${CURSOR_WIF_POOL_ID:-pade-broker-cursor}"
 PREFIX="${RADGNARRACK_VERCEL_SUBJECT_SECRET_PREFIX:-vercel-radgnarrack-token-sub}"
 DEFAULT_VERCEL_PREFIX="${VERCEL_SUBJECT_SECRET_PREFIX:-vercel-token-sub}"
 if [[ "${PREFIX}" == "${DEFAULT_VERCEL_PREFIX}" ]]; then
@@ -55,7 +58,8 @@ if [[ "${PREFIX}" == "${DEFAULT_VERCEL_PREFIX}" ]]; then
 fi
 
 SECRET_NAME="$(radgnarrack_vercel_subject_secret_id "${SUBJECT}")"
-MEMBER="$(cursor_federated_principal_member "${SUBJECT}")"
+MEMBER="$(subject_federated_principal_member "${SUBJECT}")"
+WIF_HINT="$(subject_wif_bootstrap_hint "${SUBJECT}")"
 
 if [[ -n "${RADGNARRACK_VERCEL_TOKEN:-}" ]]; then
   DATA="${RADGNARRACK_VERCEL_TOKEN}"
@@ -105,7 +109,7 @@ gcloud secrets add-iam-policy-binding "${SECRET_NAME}" \
   --role="roles/secretmanager.secretAccessor" \
   --quiet >/dev/null
 
-echo "Granted roles/secretmanager.secretAccessor on ${SECRET_NAME} to Cursor WIF principal"
+echo "Granted roles/secretmanager.secretAccessor on ${SECRET_NAME} to WIF principal"
 echo "Note: runtime SA is intentionally NOT granted accessor on this secret."
-echo "Ensure make bootstrap-cursor-wif has been run (pool=${POOL_ID})."
+echo "Ensure ${WIF_HINT} has been run."
 echo "This secret backs vercel.radgnarrack.read — not vercel.diagnostics."

@@ -78,7 +78,7 @@ Semantics:
 - Comma-separated Cursor OIDC subjects
 - Each value must also appear in `CURSOR_OIDC_SUBJECT` / `CURSOR_OIDC_SUBJECTS`
 - Unknown / non-subset values fail `make render-config` clearly (fail closed)
-- GCE subjects never receive Sanity
+- GCE subjects may receive Sanity through GCE WIF and a GCE-subject secret
 
 ## Secret id convention (naming, not authorization)
 

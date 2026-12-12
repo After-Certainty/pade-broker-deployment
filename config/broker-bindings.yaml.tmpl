@@ -4,6 +4,8 @@
 # GitHub/GA providers mint short-lived derived tokens; vercel.diagnostics and
 # vercel.analytics.read return subject-bound VERCEL_TOKEN Material via WIF
 # (same secret prefix; recommended — see docs/milestone-m-wif.md).
+# Cursor callers federate through poolId/providerId. GCE callers federate
+# through gcePoolId/gceProviderId using the Google identity token.
 version: "0.1"
 
 capabilities:
@@ -48,6 +50,8 @@ ${GITHUB_REPOSITORIES_YAML}
         projectNumber: "${PROJECT_NUMBER}"
         poolId: "${CURSOR_WIF_POOL_ID}"
         providerId: "${CURSOR_WIF_PROVIDER_ID}"
+        gcePoolId: "${GCE_WIF_POOL_ID}"
+        gceProviderId: "${GCE_WIF_PROVIDER_ID}"
         secretIdPrefix: "${VERCEL_SUBJECT_SECRET_PREFIX}"
 
   # Deployment-owned Vercel Web Analytics read capability (opaque, non-normative).
@@ -68,6 +72,8 @@ ${GITHUB_REPOSITORIES_YAML}
         projectNumber: "${PROJECT_NUMBER}"
         poolId: "${CURSOR_WIF_POOL_ID}"
         providerId: "${CURSOR_WIF_PROVIDER_ID}"
+        gcePoolId: "${GCE_WIF_POOL_ID}"
+        gceProviderId: "${GCE_WIF_PROVIDER_ID}"
         secretIdPrefix: "${VERCEL_SUBJECT_SECRET_PREFIX}"
 
   # Deployment-owned RadGnaRack Vercel authority (opaque, non-normative capability id).
@@ -87,6 +93,8 @@ ${GITHUB_REPOSITORIES_YAML}
         projectNumber: "${PROJECT_NUMBER}"
         poolId: "${CURSOR_WIF_POOL_ID}"
         providerId: "${CURSOR_WIF_PROVIDER_ID}"
+        gcePoolId: "${GCE_WIF_POOL_ID}"
+        gceProviderId: "${GCE_WIF_PROVIDER_ID}"
         secretIdPrefix: "${RADGNARRACK_VERCEL_SUBJECT_SECRET_PREFIX}"
 
   # Deployment-owned Sanity rehearsal fulfillment (opaque, non-normative capability id).
@@ -104,6 +112,8 @@ ${GITHUB_REPOSITORIES_YAML}
         projectNumber: "${PROJECT_NUMBER}"
         poolId: "${CURSOR_WIF_POOL_ID}"
         providerId: "${CURSOR_WIF_PROVIDER_ID}"
+        gcePoolId: "${GCE_WIF_POOL_ID}"
+        gceProviderId: "${GCE_WIF_PROVIDER_ID}"
         secretIdPrefix: "${SANITY_SUBJECT_SECRET_PREFIX}"
 
   # Deployment-owned AWS S3 fulfillment (Experiment 007 Phase 3).

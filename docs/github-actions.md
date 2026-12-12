@@ -114,6 +114,11 @@ as GitHub Secrets. Bootstrap the Phase 3 role from a workstation
 (issuer alias `google` + subject allowlist), **not** part of the GitHub Actions →
 GCP deployer WIF path established by `make bootstrap-github-wif`.
 
+GCE Vercel / Sanity fulfillment also needs `make bootstrap-gce-wif` (Google OIDC
+WIF pool `pade-broker-gce`) and subject-bound secrets keyed by that numeric
+Google `sub`. Production GitHub Actions deploy does **not** create that pool or
+populate those secrets.
+
 Optional overrides (only if you diverge from [`versions.env`](../versions.env)):
 set matching names in the Environment and extend the workflow `.env` writer.
 

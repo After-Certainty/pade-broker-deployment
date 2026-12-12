@@ -96,8 +96,10 @@ broker:
   identity: gce
 ```
 
-Request capabilities `github.repo.read` and (after Experiment 007 Phase 3 deploy)
-`aws.s3.bucket.write`. Then run a child that checks Material without printing it:
+Request capabilities `github.repo.read`, `google-analytics.read`,
+`vercel.diagnostics`, `vercel.analytics.read`, `vercel.radgnarrack.read`,
+`sanity.rehearsal.write`, and `aws.s3.bucket.write`. Then run a child that
+checks Material without printing it:
 
 ```bash
 # After pade exec injects Material for the child:
@@ -117,7 +119,7 @@ real GCE metadata JWT
   → deployed Cloud Run broker
   → google issuer selected
   → issuer+subject policy
-  → github.repo.read / aws.s3.bucket.write
+  → github.repo.read / google-analytics.read / vercel.* / sanity.rehearsal.write / aws.s3.bucket.write
   → broker-derived Material reaches child
 ```
 
@@ -127,9 +129,11 @@ For AWS S3 acceptance (PutObject via temporary Material), see
 
 - [ ] GCE resolve for `github.repo.read` succeeds for the allowlisted `GCE_OIDC_SUBJECT`
 - [ ] Child sees non-empty `GITHUB_TOKEN` without printing it
+- [ ] GCE resolve for `google-analytics.read` succeeds (broker-mounted GA SA)
+- [ ] GCE resolve for `vercel.diagnostics` / `vercel.analytics.read` /
+      `vercel.radgnarrack.read` / `sanity.rehearsal.write` succeeds after
+      `make bootstrap-gce-wif` and GCE-subject secret populate
 - [ ] GCE resolve for `aws.s3.bucket.write` succeeds after Phase 3 deploy (separate checklist)
-- [ ] `vercel.diagnostics` / `google-analytics.read` are **not** assumed for GCE
-      (Vercel fulfillment remains Cursor→GCP WIF)
 - [ ] Cursor subjects do **not** receive `aws.s3.bucket.write` unless explicitly authorized
 
 ### Architecture (one broker, two issuers)
@@ -154,15 +158,19 @@ Notes:
   Compute Engine metadata server.
 - Broker authorization is **issuer alias + subject**. Adding a trusted issuer
   does not itself grant capabilities.
-- GCE receives `github.repo.read` and `aws.s3.bucket.write`. Cursor keeps
-  `github.repo.read`, `google-analytics.read`, `vercel.diagnostics`, and
-  `vercel.analytics.read` (no AWS unless explicitly authorized).
-  `sanity.rehearsal.write` is granted only to Cursor subjects listed in
-  `SANITY_CURSOR_OIDC_SUBJECTS` (never to GCE).
-  `vercel.radgnarrack.read` is granted only to subjects in
-  `RADGNARRACK_VERCEL_CURSOR_OIDC_SUBJECTS` (never to GCE); it uses a separate
-  subject-secret namespace from `vercel.diagnostics` / `vercel.analytics.read`
-  (those two share the After Certainty Vercel subject secret by design).
+- GCE receives `github.repo.read`, `google-analytics.read`,
+  `vercel.diagnostics`, `vercel.analytics.read`, `vercel.radgnarrack.read`,
+  `sanity.rehearsal.write`, and `aws.s3.bucket.write`.
+- Cursor keeps `github.repo.read`, `google-analytics.read`,
+  `vercel.diagnostics`, and `vercel.analytics.read` (no AWS unless explicitly
+  authorized). `sanity.rehearsal.write` is granted to Cursor subjects listed in
+  `SANITY_CURSOR_OIDC_SUBJECTS`. `vercel.radgnarrack.read` is granted to Cursor
+  subjects in `RADGNARRACK_VERCEL_CURSOR_OIDC_SUBJECTS`. Those two Cursor
+  allowlists do not apply to the GCE rule; the GCE subject is granted them
+  directly.
+- GCE Vercel / Sanity secrets are keyed by the numeric Google `sub`, not the
+  Cursor `user:` subject. Populate them with the same Make targets and a
+  numeric `SUBJECT`.
 
 ## Stage 5 — Material resolution (GitHub + GA + Vercel + Sanity subject-secret-wif)
 

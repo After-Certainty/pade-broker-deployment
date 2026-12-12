@@ -1,9 +1,10 @@
 // Command pade-provider-sanity is a deployment-owned PADE exec provider.
 //
 // Deployed bindings use subject-secret-wif: exchange broker-forwarded Cursor
-// identity for federated Google credentials and read a subject-bound Sanity
-// API token from Secret Manager. Credential fulfillment only — no Sanity API
-// or CLI calls. Not part of PADE core.
+// or GCE identity for federated Google credentials and read a subject-bound
+// Sanity API token from Secret Manager. Cursor tokens use poolId/providerId;
+// Google/GCE tokens use gcePoolId/gceProviderId. Credential fulfillment only —
+// no Sanity API or CLI calls. Not part of PADE core.
 //
 // Capability id sanity.rehearsal.write is deployment-owned and non-normative;
 // it does not mediate individual Sanity operations. Downstream credential
@@ -23,8 +24,10 @@ import (
 const fulfillmentSubjectSecretWIF = "subject-secret-wif"
 
 type identity struct {
-	Subject string `json:"subject,omitempty"`
-	IDToken string `json:"idToken,omitempty"`
+	Issuer      string `json:"issuer,omitempty"`
+	IssuerAlias string `json:"issuerAlias,omitempty"`
+	Subject     string `json:"subject,omitempty"`
+	IDToken     string `json:"idToken,omitempty"`
 }
 
 type request struct {
@@ -40,6 +43,8 @@ type providerConfig struct {
 	ProjectNumber  string
 	PoolID         string
 	ProviderID     string
+	GCEPoolID      string
+	GCEProviderID  string
 	SecretIDPrefix string
 }
 
@@ -103,6 +108,8 @@ func configFromMap(m map[string]interface{}) providerConfig {
 		ProjectNumber:  stringFrom(m["projectNumber"]),
 		PoolID:         stringFrom(m["poolId"]),
 		ProviderID:     stringFrom(m["providerId"]),
+		GCEPoolID:      stringFrom(m["gcePoolId"]),
+		GCEProviderID:  stringFrom(m["gceProviderId"]),
 		SecretIDPrefix: prefix,
 	}
 }

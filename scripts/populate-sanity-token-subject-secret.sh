@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Populate or rotate a subject-bound Sanity API token in Secret Manager.
-# Grants secretAccessor to the Cursor WIF federated principal for that
+# Grants secretAccessor to the Cursor or GCE WIF federated principal for that
 # subject — NOT to the Cloud Run runtime service account.
+#
+# SUBJECT is a Cursor OIDC subject (`user:…`) or a numeric GCE Google `sub`.
 #
 # Usage:
 #   SUBJECT='user:…' SANITY_API_TOKEN='…' make secret-sanity-token-subject
+#   SUBJECT='1070…' SANITY_API_TOKEN='…' make secret-sanity-token-subject
 #
 # Prefer history-safe capture:
 #   read -rsp "Sanity API token: " SANITY_API_TOKEN; echo; export SANITY_API_TOKEN
@@ -23,14 +26,15 @@ require_project
 load_versions
 
 if [[ -z "${SUBJECT:-}" ]]; then
-  echo "error: set SUBJECT to the Cursor OIDC subject (JWT sub)" >&2
+  echo "error: set SUBJECT to the Cursor OIDC subject or numeric GCE subject (JWT sub)" >&2
   echo "  SUBJECT='user:…' SANITY_API_TOKEN='…' make secret-sanity-token-subject" >&2
+  echo "  SUBJECT='1070…' SANITY_API_TOKEN='…' make secret-sanity-token-subject" >&2
   exit 1
 fi
 
-POOL_ID="${CURSOR_WIF_POOL_ID:-pade-broker-cursor}"
 SECRET_NAME="$(sanity_subject_secret_id "${SUBJECT}")"
-MEMBER="$(cursor_federated_principal_member "${SUBJECT}")"
+MEMBER="$(subject_federated_principal_member "${SUBJECT}")"
+WIF_HINT="$(subject_wif_bootstrap_hint "${SUBJECT}")"
 
 if [[ -n "${SANITY_API_TOKEN:-}" ]]; then
   DATA="${SANITY_API_TOKEN}"
@@ -78,7 +82,7 @@ gcloud secrets add-iam-policy-binding "${SECRET_NAME}" \
   --role="roles/secretmanager.secretAccessor" \
   --quiet >/dev/null
 
-echo "Granted roles/secretmanager.secretAccessor on ${SECRET_NAME} to Cursor WIF principal"
+echo "Granted roles/secretmanager.secretAccessor on ${SECRET_NAME} to WIF principal"
 echo "Note: runtime SA is intentionally NOT granted accessor on this secret."
-echo "Ensure make bootstrap-cursor-wif has been run (pool=${POOL_ID})."
+echo "Ensure ${WIF_HINT} has been run."
 echo "Use a dedicated rehearsal-only Sanity write credential — never promote to production."

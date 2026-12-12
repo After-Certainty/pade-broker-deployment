@@ -7,7 +7,7 @@ SHELL := /bin/bash
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 SCRIPTS := $(ROOT)/scripts
 
-.PHONY: help bootstrap-gcp bootstrap-github-wif bootstrap-cursor-wif \
+.PHONY: help bootstrap-gcp bootstrap-github-wif bootstrap-cursor-wif bootstrap-gce-wif \
 	check-aws-s3 bootstrap-aws-s3 show-aws-s3 teardown-aws-s3 \
 	predict-url render-config print-agent-bindings print-agent-bindings-gce \
 	pull-broker build push secret-github-app secret-ga-sa secret-vercel-token secret-vercel-token-subject \
@@ -20,6 +20,7 @@ help:
 	@echo "  bootstrap-gcp                Enable APIs; AR repo; runtime SA; IAM"
 	@echo "  bootstrap-github-wif         Deployer SA + GitHub OIDC / WIF (admin, rare)"
 	@echo "  bootstrap-cursor-wif         Cursor OIDC → GCP WIF pool (runtime subject-bound auth)"
+	@echo "  bootstrap-gce-wif            GCE Google OIDC → GCP WIF pool (GCE subject-bound auth)"
 	@echo "  check-aws-s3                 Experiment 007 Phase 3 AWS role preflight (workstation)"
 	@echo "  bootstrap-aws-s3             Create/reconcile Phase 3 AWS role (workstation; not GHA)"
 	@echo "  show-aws-s3                  Show Phase 3 AWS role + ARN to set in GitHub Environment"
@@ -55,6 +56,9 @@ bootstrap-github-wif:
 
 bootstrap-cursor-wif:
 	@$(SCRIPTS)/bootstrap-cursor-wif.sh
+
+bootstrap-gce-wif:
+	@$(SCRIPTS)/bootstrap-gce-wif.sh
 
 check-aws-s3:
 	@$(SCRIPTS)/check-aws-s3.sh

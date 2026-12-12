@@ -1,9 +1,11 @@
 // Command pade-provider-vercel is a deployment-owned PADE exec provider.
 //
 // Deployed bindings use subject-secret-wif: exchange broker-forwarded Cursor
-// identity for federated Google credentials and read a subject-bound secret.
-// Omitting fulfillment falls back to static-token-file (shared mounted token)
-// for compatibility only — not the recommended deployment default.
+// or GCE identity for federated Google credentials and read a subject-bound
+// secret. Cursor tokens use poolId/providerId; Google/GCE tokens use
+// gcePoolId/gceProviderId. Omitting fulfillment falls back to
+// static-token-file (shared mounted token) for compatibility only — not the
+// recommended deployment default.
 // Not part of PADE core; not a Vercel SDK or CLI.
 //
 // Contract: PADE v0.2.1 docs/provider-contract.md (broker-side exec + identity).
@@ -23,8 +25,10 @@ const (
 )
 
 type identity struct {
-	Subject string `json:"subject,omitempty"`
-	IDToken string `json:"idToken,omitempty"`
+	Issuer      string `json:"issuer,omitempty"`
+	IssuerAlias string `json:"issuerAlias,omitempty"`
+	Subject     string `json:"subject,omitempty"`
+	IDToken     string `json:"idToken,omitempty"`
 }
 
 type request struct {
@@ -41,6 +45,8 @@ type providerConfig struct {
 	ProjectNumber  string
 	PoolID         string
 	ProviderID     string
+	GCEPoolID      string
+	GCEProviderID  string
 	SecretIDPrefix string
 }
 
@@ -105,6 +111,8 @@ func configFromMap(m map[string]interface{}) providerConfig {
 		ProjectNumber:  stringFrom(m["projectNumber"]),
 		PoolID:         stringFrom(m["poolId"]),
 		ProviderID:     stringFrom(m["providerId"]),
+		GCEPoolID:      stringFrom(m["gcePoolId"]),
+		GCEProviderID:  stringFrom(m["gceProviderId"]),
 		SecretIDPrefix: prefix,
 	}
 }

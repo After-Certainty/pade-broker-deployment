@@ -22,6 +22,12 @@ var (
 	secretManagerAccessFmt = "https://secretmanager.googleapis.com/v1/projects/%s/secrets/%s/versions/latest:access"
 )
 
+const (
+	issuerAliasCursor = "cursor"
+	issuerAliasGoogle = "google"
+	googleIssuer      = "https://accounts.google.com"
+)
+
 func validateWIFConfig(cfg providerConfig) error {
 	if cfg.ProjectNumber == "" {
 		return fmt.Errorf("projectNumber not configured")
@@ -36,6 +42,34 @@ func validateWIFConfig(cfg providerConfig) error {
 		return fmt.Errorf("secretIdPrefix not configured")
 	}
 	return nil
+}
+
+func selectWIFTarget(cfg providerConfig, id *identity) (poolID, providerID string, err error) {
+	alias := ""
+	issuer := ""
+	if id != nil {
+		alias = strings.TrimSpace(id.IssuerAlias)
+		issuer = strings.TrimSpace(id.Issuer)
+	}
+	switch alias {
+	case issuerAliasGoogle:
+		if cfg.GCEPoolID == "" {
+			return "", "", fmt.Errorf("gcePoolId not configured")
+		}
+		if cfg.GCEProviderID == "" {
+			return "", "", fmt.Errorf("gceProviderId not configured")
+		}
+		if issuer != "" && issuer != googleIssuer {
+			return "", "", fmt.Errorf("identity.issuer %q not authorized for GCE WIF (want %q)", issuer, googleIssuer)
+		}
+		return cfg.GCEPoolID, cfg.GCEProviderID, nil
+	case issuerAliasCursor, "":
+		// Empty alias preserves the historical Cursor WIF path for older brokers
+		// that forwarded identity without issuer fields.
+		return cfg.PoolID, cfg.ProviderID, nil
+	default:
+		return "", "", fmt.Errorf("identity.issuerAlias %q not supported for subject-secret-wif", alias)
+	}
 }
 
 func resolveSubjectSecretWIF(cfg providerConfig, id *identity) (string, error) {
@@ -62,7 +96,11 @@ func resolveSubjectSecretWIF(cfg providerConfig, id *identity) (string, error) {
 		}
 	}
 
-	accessToken, err := exchangeSTS(cfg, id.IDToken)
+	poolID, providerID, err := selectWIFTarget(cfg, id)
+	if err != nil {
+		return "", err
+	}
+	accessToken, err := exchangeSTS(cfg, poolID, providerID, id.IDToken)
 	if err != nil {
 		return "", err
 	}
@@ -96,10 +134,10 @@ func subjectFromIDToken(idToken string) (string, error) {
 	return claims.Sub, nil
 }
 
-func exchangeSTS(cfg providerConfig, idToken string) (string, error) {
+func exchangeSTS(cfg providerConfig, poolID, providerID, idToken string) (string, error) {
 	audience := fmt.Sprintf(
 		"//iam.googleapis.com/projects/%s/locations/global/workloadIdentityPools/%s/providers/%s",
-		cfg.ProjectNumber, cfg.PoolID, cfg.ProviderID,
+		cfg.ProjectNumber, poolID, providerID,
 	)
 	form := url.Values{}
 	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange")

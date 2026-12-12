@@ -38,10 +38,12 @@ GCE Coder workspace  (Google OIDC via metadata; broker.identity: gce)
 ```
 
 One broker URL; multi-issuer trust (`cursor` + `google`). Authorization is issuer
-alias + subject. GCE is allowlisted for `github.repo.read` and
-`aws.s3.bucket.write` (Experiment 007 Phase 3). Vercel Material remains
-Cursor→GCP WIF and must not be assumed for GCE identity. Coder is not an IdP —
-Google identity comes from the GCE metadata server.
+alias + subject. GCE is allowlisted for `github.repo.read`,
+`google-analytics.read`, `vercel.diagnostics`, `vercel.analytics.read`,
+`vercel.radgnarrack.read`, `sanity.rehearsal.write`, and `aws.s3.bucket.write`.
+Vercel / Sanity Material for GCE uses Google OIDC → GCE WIF and secrets keyed by
+the numeric Google `sub`. Cursor Material still uses Cursor→GCP WIF. Coder is
+not an IdP — Google identity comes from the GCE metadata server.
 
 ### Recommended Vercel path (`fulfillment: subject-secret-wif`)
 
@@ -204,6 +206,7 @@ cp .env.example .env
 make bootstrap-gcp
 make predict-url
 make bootstrap-cursor-wif   # once per project; allowed audiences = broker URL
+make bootstrap-gce-wif      # once per project; GCE Google OIDC → subject-bound secrets
 
 # Durable keys → Secret Manager (values never printed or committed)
 GITHUB_APP_PRIVATE_KEY="$(cat github-app.pem)" make secret-github-app
@@ -213,7 +216,9 @@ GOOGLE_ANALYTICS_SA_JSON="$(cat ga-sa.json)" make secret-ga-sa
 read -rsp "Vercel token for subject A: " VERCEL_TOKEN && echo && export VERCEL_TOKEN
 SUBJECT='user:SUBJECT_A' make secret-vercel-token-subject
 unset VERCEL_TOKEN
-# repeat SUBJECT=… for each allowlisted subject
+# repeat SUBJECT=… for each allowlisted Cursor subject
+# GCE workspace: SUBJECT is the numeric Google sub (GCE_OIDC_SUBJECT), not user:…
+# SUBJECT="$GCE_OIDC_SUBJECT" make secret-vercel-token-subject
 
 make build    # render config, pull GHCR broker, build runtime overlay
 make push
@@ -233,6 +238,7 @@ For the optional shared-token path instead, see [docs/milestone-l-vercel.md](doc
 | `make bootstrap-gcp` | Enable APIs; create Artifact Registry, runtime SA, IAM |
 | `make bootstrap-github-wif` | Deployer SA + GitHub OIDC / WIF pool (admin; rare) |
 | `make bootstrap-cursor-wif` | Cursor OIDC → GCP WIF pool (runtime subject-bound authority) |
+| `make bootstrap-gce-wif` | GCE Google OIDC → GCP WIF pool (GCE subject-bound authority) |
 | `make check-aws-s3` | Experiment 007 Phase 3 AWS role preflight (workstation) |
 | `make bootstrap-aws-s3` | Create/reconcile Phase 3 AWS role (workstation; not GHA) |
 | `make show-aws-s3` | Show Phase 3 role ARN for GitHub Environment |
